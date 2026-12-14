@@ -21,11 +21,11 @@ export function cx(...parts: Array<string | false | null | undefined>): string {
 
 type ButtonVariant = "primary" | "ghost" | "outline" | "danger" | "soft";
 
-const BUTTON_BASE = "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-[color,background-color,border-color,filter,transform] duration-150 active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none select-none whitespace-nowrap";
+const BUTTON_BASE = "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-[color,background-color,border-color,filter,transform] duration-100 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none select-none whitespace-nowrap";
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: "bg-accent text-white hover:brightness-105 active:brightness-95",
+  primary: "bg-accent text-white shadow-[inset_0_1px_0_#ffffff26,0_1px_2px_#25150512] hover:brightness-105 active:brightness-95",
   ghost: "text-ink2 hover:bg-sunk",
-  outline: "border border-line bg-card text-ink hover:bg-sunk",
+  outline: "border border-line bg-card text-ink shadow-[0_1px_2px_#25150508] hover:border-faint/70 hover:bg-sunk",
   danger: "btn-danger bg-danger hover:brightness-105",
   soft: "bg-accent-soft text-accent-strong hover:brightness-95"
 };
@@ -64,7 +64,7 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
   return (
     <TooltipPrimitive.Root delayDuration={400}>
       <TooltipPrimitive.Trigger asChild>
-        <button ref={ref} type={type} aria-label={label} className={cx("inline-grid size-8 place-items-center rounded-lg text-muted transition-[color,background-color,transform] duration-150 hover:bg-sunk hover:text-ink active:scale-90 disabled:opacity-40", active && "text-accent", className)} {...rest} />
+        <button ref={ref} type={type} aria-label={label} className={cx("inline-grid size-8 place-items-center rounded-lg text-muted transition-[color,background-color,transform] duration-100 hover:bg-sunk hover:text-ink active:scale-95 disabled:opacity-40", active && "text-accent", className)} {...rest} />
       </TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content sideOffset={6} className="z-[100] origin-[var(--radix-tooltip-content-transform-origin)] rounded-md bg-ink px-2 py-1 text-xs font-medium text-paper anim-menu">
@@ -226,9 +226,10 @@ export interface MenuEntry {
   children?: MenuEntry[];
 }
 
-function renderEntries(entries: MenuEntry[], kind: "dropdown" | "context"): ReactNode {
+function MenuItems({ entries, kind }: { entries: MenuEntry[] | (() => MenuEntry[]); kind: "dropdown" | "context" }): ReactNode {
+  const items = typeof entries === "function" ? entries() : entries;
   const P = kind === "dropdown" ? DropdownPrimitive : ContextMenuPrimitive;
-  return entries.map((entry) => {
+  return items.map((entry) => {
     if (entry.separator) return <P.Separator key={entry.key} className="my-1 h-px bg-line" />;
     if (entry.children) {
       return (
@@ -240,7 +241,7 @@ function renderEntries(entries: MenuEntry[], kind: "dropdown" | "context"): Reac
           </P.SubTrigger>
           <P.Portal>
             <P.SubContent className={cx(MENU_CONTENT, kind === "dropdown" ? DROPDOWN_ORIGIN : CONTEXT_ORIGIN)} sideOffset={6}>
-              {renderEntries(entry.children, kind)}
+              <MenuItems entries={entry.children} kind={kind} />
             </P.SubContent>
           </P.Portal>
         </P.Sub>
@@ -272,7 +273,7 @@ export function DropdownMenu({ trigger, entries, align = "end" }: { trigger: Rea
       <DropdownPrimitive.Trigger asChild>{trigger}</DropdownPrimitive.Trigger>
       <DropdownPrimitive.Portal>
         <DropdownPrimitive.Content align={align} sideOffset={6} className={cx(MENU_CONTENT, DROPDOWN_ORIGIN)}>
-          {renderEntries(typeof entries === "function" ? entries() : entries, "dropdown")}
+          <MenuItems entries={entries} kind="dropdown" />
         </DropdownPrimitive.Content>
       </DropdownPrimitive.Portal>
     </DropdownPrimitive.Root>
@@ -284,7 +285,7 @@ export function ContextMenu({ children, entries, onOpenChange }: { children: Rea
     <ContextMenuPrimitive.Root onOpenChange={onOpenChange}>
       <ContextMenuPrimitive.Trigger asChild>{children}</ContextMenuPrimitive.Trigger>
       <ContextMenuPrimitive.Portal>
-        <ContextMenuPrimitive.Content className={cx(MENU_CONTENT, CONTEXT_ORIGIN)}>{renderEntries(entries(), "context")}</ContextMenuPrimitive.Content>
+        <ContextMenuPrimitive.Content className={cx(MENU_CONTENT, CONTEXT_ORIGIN)}><MenuItems entries={entries} kind="context" /></ContextMenuPrimitive.Content>
       </ContextMenuPrimitive.Portal>
     </ContextMenuPrimitive.Root>
   );

@@ -125,12 +125,15 @@ function loadBase(lib: Library, rowids: number[], filter: LibraryFilter): Candid
     .map((r) => ({ rowid: num(r.rowid), name: str(r.name), nameFold: str(r.name_fold), company: str(r.company), sortKey: str(r.sort_key), aliases: [], phoneDigits: [], emails: [] }));
 }
 
-function loadExtras(lib: Library, rows: CandidateRow[]): void {
+function loadExtras(lib: Library, rows: CandidateRow[], mode: "phone" | "text" | "mixed"): void {
   if (rows.length === 0) return;
   const byRowid = new Map(rows.map((r) => [r.rowid, r]));
   const json = JSON.stringify(rows.map((r) => r.rowid));
+  if (mode !== "text") {
+    for (const r of lib.db.selectObjects("SELECT contact_rowid,digits FROM phones WHERE contact_rowid IN (SELECT value FROM json_each(?))", [json])) byRowid.get(num(r.contact_rowid))?.phoneDigits.push(str(r.digits));
+  }
+  if (mode === "phone") return;
   for (const r of lib.db.selectObjects("SELECT contact_rowid,value,value_fold FROM aliases WHERE contact_rowid IN (SELECT value FROM json_each(?))", [json])) byRowid.get(num(r.contact_rowid))?.aliases.push({ raw: str(r.value), folded: str(r.value_fold) });
-  for (const r of lib.db.selectObjects("SELECT contact_rowid,digits FROM phones WHERE contact_rowid IN (SELECT value FROM json_each(?))", [json])) byRowid.get(num(r.contact_rowid))?.phoneDigits.push(str(r.digits));
   for (const r of lib.db.selectObjects("SELECT contact_rowid,value_lower FROM emails WHERE contact_rowid IN (SELECT value FROM json_each(?))", [json])) byRowid.get(num(r.contact_rowid))?.emails.push(str(r.value_lower));
 }
 
@@ -173,7 +176,7 @@ function matchToken(token: string, row: CandidateRow, nameTokens: string[], allo
     if (!tokenIsArabic && rowIsArabic && arabicToLatin(row.nameFold).includes(token)) up(78, "transliterated");
     else if (tokenIsArabic && !rowIsArabic && /[a-z]/.test(row.nameFold) && latinToArabic(row.nameFold).includes(token)) up(78, "transliterated");
   }
-  if (token.length >= 2 && (fold(row.company).includes(token) || row.emails.some((e) => e.includes(token)))) up(60, "contains");
+  if (best.score < 60 && token.length >= 2 && (fold(row.company).includes(token) || row.emails.some((e) => e.includes(token)))) up(60, "contains");
   if (allowFuzzy && best.score < 55 && token.length >= 4 && !/^\d+$/.test(token)) {
     const pool = [...nameTokens, ...row.aliases.flatMap((a) => tokens(a.folded))];
     const similarity = bestTokenScore(token, pool);
@@ -182,8 +185,7 @@ function matchToken(token: string, row: CandidateRow, nameTokens: string[], allo
   if (allowFuzzy && best.score < 50 && /^[a-z]+$/.test(token)) {
     const key = phoneticKey(token);
     if (key.length >= 2) {
-      const own = tokens(row.nameFold).map((t) => phoneticKey(t));
-      if (own.includes(key)) up(50, "sounds");
+      if (nameTokens.some((t) => phoneticKey(t) === key)) up(50, "sounds");
     }
   }
   return best;
@@ -256,7 +258,7 @@ export async function searchLibrary(lib: Library, query: string, filter: Library
   const qDigits = compact.replace(/\D/g, "");
   const qTokens = tokens(qf);
   const cap = options.all ? ALL_CAP : PAGE_CAP;
-  const numberVariants = [...new Set([qDigits, normalizeQueryDigits(query, lib.country)].filter((v) => v.length >= 3))];
+  const numberVariants = isNumber ? [...new Set([qDigits, normalizeQueryDigits(query, lib.country)].filter((v) => v.length >= 3))] : [];
   const finish = (ranked: RankedResult[], total: number): SearchOutcome => {
     ranked.sort((a, b) => b.score - a.score || (a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : a.rowid - b.rowid));
     return { results: options.all ? ranked : ranked.slice(0, RESULT_LIMIT), total };
@@ -296,7 +298,7 @@ function rank(lib: Library, qf: string, qTokens: string[], isNumber: boolean, nu
   const rows = loadBase(lib, rowids, filter);
   const out: RankedResult[] = [];
   if (isNumber) {
-    loadExtras(lib, rows);
+    loadExtras(lib, rows, "phone");
     for (const row of rows) {
       const result = scoreRow(qf, qTokens, isNumber, numberVariants, row, allowFuzzy);
       if (result) out.push(result);
@@ -309,7 +311,7 @@ function rank(lib: Library, qf: string, qTokens: string[], isNumber: boolean, nu
     if (result) out.push(result);
     else unresolved.push(row);
   }
-  loadExtras(lib, unresolved);
+  loadExtras(lib, unresolved, qTokens.some((token) => /^\+?\d{2,}$/.test(token)) ? "mixed" : "text");
   for (const row of unresolved) {
     const result = scoreRow(qf, qTokens, isNumber, numberVariants, row, allowFuzzy);
     if (result) out.push(result);

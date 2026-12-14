@@ -13,7 +13,7 @@ import type { ContactRow, LibraryFilter, MatchTag } from "../../core/types";
 import { Avatar, Badge, Button, Checkbox, ContextMenu, DelayedSpinner, DropdownMenu, IconButton, cx } from "../../ui/primitives";
 import type { MenuEntry } from "../../ui/primitives";
 import { setListController } from "./controller";
-import type { LibraryList } from "./useLibraryList";
+import { PAGE_SIZE, type LibraryList } from "./useLibraryList";
 
 const ROW_HEIGHT = 56;
 const HEADER_HEIGHT = 30;
@@ -142,7 +142,7 @@ function useRowMenu(row: ContactRow): () => MenuEntry[] {
       { key: "sep2", label: "", separator: true },
       { key: "delete", label: t("delete"), danger: true, onSelect: () => state.getState().openDialog("confirmDelete", { kind: "ids", ids: [row.id] }) }
     ];
-  }, [row, groups, t, state]);
+  }, [row, groups, country, t, state]);
 }
 
 const ContactRowView = memo(function ContactRowView({ row, index, hits, focused, selected, anySelected, onActivate, onToggle, onEdit, getLoadedIds }: RowProps) {
@@ -154,6 +154,9 @@ const ContactRowView = memo(function ContactRowView({ row, index, hits, focused,
     pressRef.current = null;
   };
   const t = useT();
+  useEffect(() => () => {
+    if (pressRef.current !== null) window.clearTimeout(pressRef.current);
+  }, []);
   const menu = useRowMenu(row);
   const second = [row.primaryPhone, row.company].filter(Boolean).join(" · ");
   return (
@@ -226,7 +229,7 @@ const ContactRowView = memo(function ContactRowView({ row, index, hits, focused,
             <span className="truncate font-bold text-ink">{row.name ? <Highlighted text={row.name} hits={hits} /> : <span className="font-medium text-faint">{t("noName")}</span>}</span>
             {row.starred ? <Star size={12} className="shrink-0 fill-accent text-accent" aria-label={t("starred")} /> : null}
           </div>
-          <div className="truncate text-xs text-muted" dir="auto">
+          <div className="truncate text-xs leading-[18px] tabular-nums text-muted" dir="auto">
             {second || "—"}
             {row.matchTag === "alias" && row.matchAlias ? <span className="ms-2 text-accent">{t("aka")} {row.matchAlias}</span> : null}
           </div>
@@ -321,9 +324,14 @@ export function ListView({ list }: { list: LibraryList }) {
   const items = virtualizer.getVirtualItems();
 
   useEffect(() => {
+    if (list.loading || list.searching) return;
+    let lastPage = -1;
     for (const item of items) {
       const r = resolve(item.index);
-      if ("row" in r) list.ensure(r.row);
+      if (!("row" in r)) continue;
+      const page = Math.floor(r.row / PAGE_SIZE);
+      if (page !== lastPage) list.ensure(r.row);
+      lastPage = page;
     }
   }, [items, resolve, list]);
 
@@ -401,7 +409,7 @@ export function ListView({ list }: { list: LibraryList }) {
     useApp.setState({ editingId: row.id });
   }, []);
 
-  const firstItem = items[0];
+  const firstItem = items.find((item) => item.end > (virtualizer.scrollOffset ?? 0));
   const stickyLetter = (() => {
     if (!hasLetters || !firstItem) return null;
     const r = resolve(firstItem.index);
@@ -410,7 +418,7 @@ export function ListView({ list }: { list: LibraryList }) {
   })();
 
   const rail = lang === "ar" ? ARABIC_RAIL : LATIN_RAIL;
-  const present = new Map(list.letters.map((l, k) => [l.letter, k]));
+  const present = useMemo(() => new Map(list.letters.map((l, k) => [l.letter, k] as const)), [list.letters]);
   const scrub = (e: React.PointerEvent<HTMLDivElement>): void => {
     const letter = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-letter]")?.dataset.letter;
     if (!letter || letter === lastLetter.current) return;
@@ -447,12 +455,12 @@ export function ListView({ list }: { list: LibraryList }) {
     const hasSearch = search.trim() !== "";
     const libraryEmpty = filter.kind === "all" && !hasSearch && totalAll === 0;
     return (
-      <div className="grid flex-1 place-items-center px-8 text-center">
+      <div className="grid flex-1 place-items-center px-6 text-center text-balance">
         <div>
-          <StickyNote className="mx-auto mb-3 text-faint" size={30} />
-          <div className="serif text-2xl">{hasSearch ? t("noResults") : t("emptyTitle")}</div>
-          <p className="mt-1 text-sm text-muted">{hasSearch ? t("noResultsBody") : t("emptyBody")}</p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <StickyNote className="mx-auto mb-4 text-muted" size={30} />
+          <div className="serif text-3xl">{hasSearch ? t("noResults") : t("emptyTitle")}</div>
+          <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted">{hasSearch ? t("noResultsBody") : t("emptyBody")}</p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
             {libraryEmpty ? (
               <>
                 <Button variant="primary" onClick={() => openDialog("import")}>
@@ -529,7 +537,7 @@ export function ListView({ list }: { list: LibraryList }) {
           onPointerCancel={endScrub}
         >
           {rail.map((letter) => (
-            <button key={letter} type="button" tabIndex={-1} data-letter={letter} className={cx("w-full leading-none hover:text-accent", present.has(letter) ? "text-ink2" : "text-faint/60")}>
+            <button key={letter} type="button" tabIndex={-1} data-letter={letter} data-current={letter === stickyLetter} className={cx("w-full leading-none hover:text-accent", present.has(letter) ? "text-ink2" : "text-faint/60")}>
               {letter}
             </button>
           ))}

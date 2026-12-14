@@ -46,6 +46,9 @@ export class Library {
   duplicateGroupCount = 0;
   countsCache: { version: number; counts: LibraryCounts } | null = null;
 
+  private lastListCount: { key: string; total: number } | null = null;
+  private lastLetters: { key: string; sort: SortKey; entries: Array<{ letter: string; offset: number; count: number }> } | null = null;
+
   constructor(db: SqlDb) {
     this.db = normalizeBinds(db);
   }
@@ -78,8 +81,14 @@ export class Library {
     if (key === "defaultCountry" && /^[A-Z]{2}$/.test(value)) this.country = value as CountryCode;
   }
 
+  private invalidateList(): void {
+    this.lastListCount = null;
+    this.lastLetters = null;
+  }
+
   touch(): void {
     this.mutationVersion += 1;
+    this.invalidateList();
     this.countsCache = null;
   }
 
@@ -114,6 +123,7 @@ export class Library {
   }
 
   writeDerived(rowid: number, input: ContactInput, now: number): void {
+    this.invalidateList();
     this.db.exec(`DELETE FROM phones WHERE contact_rowid=${rowid}`);
     this.db.exec(`DELETE FROM emails WHERE contact_rowid=${rowid}`);
     this.db.exec(`DELETE FROM aliases WHERE contact_rowid=${rowid}`);
@@ -252,6 +262,7 @@ export class Library {
   }
 
   deleteRowids(rowids: readonly number[]): void {
+    this.invalidateList();
     for (const part of chunk(rowids, 400)) {
       const marks = placeholders(part.length);
       for (const table of ["phones", "emails", "aliases", "contact_groups"]) this.db.exec({ sql: `DELETE FROM ${table} WHERE contact_rowid IN (${marks})`, bind: [...part] });
@@ -353,10 +364,26 @@ export class Library {
     return counts;
   }
 
+  private stableFilterKey(filter: LibraryFilter): string | null {
+    switch (filter.kind) {
+      case "all":
+      case "starred":
+      case "noNumber":
+      case "noName":
+        return filter.kind;
+      default:
+        return null;
+    }
+  }
+
   listPlain(query: ListQuery): ListResult {
     const started = performance.now();
     const where = filterWhere(query.filter, Date.now());
-    const total = num(this.db.selectValue(`SELECT COUNT(*) FROM contacts c WHERE ${where.sql}`, where.args));
+    const key = this.stableFilterKey(query.filter);
+    const total = key && this.lastListCount?.key === key
+      ? this.lastListCount.total
+      : num(this.db.selectValue(`SELECT COUNT(*) FROM contacts c WHERE ${where.sql}`, where.args));
+    if (key) this.lastListCount = { key, total };
     const rows = this.db.selectObjects(
       `SELECT c.rowid,c.id,c.name,c.company,c.starred,c.phone_count,c.first_letter,c.created_at,c.updated_at,
         (SELECT value FROM phones p WHERE p.contact_rowid=c.rowid ORDER BY position LIMIT 1) AS primary_phone
@@ -374,17 +401,23 @@ export class Library {
   }
 
   letterOffsets(filter: LibraryFilter, sort: SortKey): Array<{ letter: string; offset: number; count: number }> {
+    const key = this.stableFilterKey(filter);
+    if (key && this.lastLetters?.key === key && this.lastLetters.sort === sort) {
+      return this.lastLetters.entries.map((entry) => ({ ...entry }));
+    }
     const where = filterWhere(filter, Date.now());
     const rows = this.db.selectObjects(
       `SELECT c.first_letter AS l, MIN(c.sort_key) AS mk, COUNT(*) AS n FROM contacts c WHERE ${where.sql} GROUP BY c.first_letter ORDER BY mk ${sort === "nameDesc" ? "DESC" : "ASC"}`,
       where.args
     );
     let offset = 0;
-    return rows.map((r) => {
+    const entries = rows.map((r) => {
       const entry = { letter: str(r.l), offset, count: num(r.n) };
       offset += entry.count;
       return entry;
     });
+    if (key) this.lastLetters = { key, sort, entries: entries.map((entry) => ({ ...entry })) };
+    return entries;
   }
 }
 

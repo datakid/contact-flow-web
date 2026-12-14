@@ -46,11 +46,11 @@ export function useLibraryList(): LibraryList {
   const sort = useApp((s) => s.sort);
   const search = useApp((s) => s.search);
   const version = useApp((s) => s.version);
-  const debounced = useDebounced(search, 120);
+  const debounced = useDebounced(search, search.trim() ? 95 : 0);
   const [snapshot, setSnapshot] = useState<ListSnapshot>({ total: 0, matchTotal: 0, letters: [], searching: false, loading: true, generation: 0, query: "", querySeq: 0 });
   const pagesRef = useRef(new Map<number, ContactRow[]>());
   const indexRef = useRef(new Map<string, number>());
-  const pendingRef = useRef(new Set<number>());
+  const pendingRef = useRef(new Map<number, Promise<void>>());
   const requestRef = useRef(0);
   const searchingRef = useRef(false);
   const keyRef = useRef("");
@@ -65,7 +65,7 @@ export function useLibraryList(): LibraryList {
     const changedQuery = keyRef.current !== key;
     keyRef.current = key;
     searchingRef.current = searching;
-    pendingRef.current.clear();
+    pendingRef.current = new Map();
     if (changedQuery) setSnapshot((s) => ({ ...s, loading: true }));
     void (async () => {
       const needLetters = !searching && (sort === "nameAsc" || sort === "nameDesc");
@@ -96,26 +96,43 @@ export function useLibraryList(): LibraryList {
       const index = new Map<string, number>();
       for (const [page, rows] of pages) rows.forEach((row, i) => index.set(row.id, page * PAGE_SIZE + i));
       indexRef.current = index;
-      setSnapshot((s) => ({ total: searching ? result.rows.length : result.total, matchTotal: result.total, letters: offsets, searching, loading: false, generation: s.generation + 1, query: debounced, querySeq: changedQuery ? s.querySeq + 1 : s.querySeq }));
+      setSnapshot((s) => {
+        const sameLayout = s.letters.length === offsets.length && offsets.every((entry, i) => {
+          const old = s.letters[i];
+          return old?.letter === entry.letter && old.offset === entry.offset && old.count === entry.count;
+        });
+        return {
+          total: searching ? result.rows.length : result.total,
+          matchTotal: result.total,
+          letters: sameLayout ? s.letters : offsets,
+          searching,
+          loading: false,
+          generation: s.generation + 1,
+          query: debounced,
+          querySeq: changedQuery ? s.querySeq + 1 : s.querySeq
+        };
+      });
     })();
   }, [key, version, filter, sort, debounced, searching]);
 
   const loadPage = useCallback(
-    async (page: number): Promise<void> => {
+    (page: number): Promise<void> => {
       lastPageRef.current = page;
-      if (searchingRef.current || pagesRef.current.has(page) || pendingRef.current.has(page)) return;
-      pendingRef.current.add(page);
+      if (searchingRef.current || pagesRef.current.has(page)) return Promise.resolve();
+      const pending = pendingRef.current;
+      const existing = pending.get(page);
+      if (existing) return existing;
       const requestId = requestRef.current;
-      try {
-        const result = await db.list({ filter, sort, search: "", offset: page * PAGE_SIZE, limit: PAGE_SIZE, channel: "aux", requestId: nextRequestId() });
-        if (requestRef.current === requestId && !result.cancelled) {
+      const job = db.list({ filter, sort, search: "", offset: page * PAGE_SIZE, limit: PAGE_SIZE, channel: "aux", requestId: nextRequestId() })
+        .then((result) => {
+          if (requestRef.current !== requestId || result.cancelled) return;
           pagesRef.current.set(page, result.rows);
           result.rows.forEach((row, i) => indexRef.current.set(row.id, page * PAGE_SIZE + i));
           setSnapshot((s) => ({ ...s, generation: s.generation + 1 }));
-        }
-      } finally {
-        pendingRef.current.delete(page);
-      }
+        })
+        .finally(() => { pending.delete(page); });
+      pending.set(page, job);
+      return job;
     },
     [filter, sort]
   );

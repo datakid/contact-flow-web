@@ -16,9 +16,9 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --dur-1: 120ms;
-  --dur-2: 180ms;
-  --dur-3: 260ms;
+  --dur-1: 95ms;
+  --dur-2: 145ms;
+  --dur-3: 205ms;
 }
 
 @theme {
@@ -60,7 +60,7 @@
   --accent-strong: #a8361f;
   --good-strong: #44603f;
   --scrim: rgba(26, 23, 20, 0.45);
-  --shadow: 0 10px 40px rgba(40, 30, 20, 0.14);
+  --shadow: 0 2px 5px rgba(40, 30, 20, 0.05), 0 14px 36px rgba(40, 30, 20, 0.11);
   color-scheme: light;
 }
 
@@ -82,7 +82,7 @@
   --accent-strong: #f08a70;
   --good-strong: #9ab594;
   --scrim: rgba(0, 0, 0, 0.6);
-  --shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  --shadow: 0 2px 6px rgba(0, 0, 0, 0.24), 0 16px 40px rgba(0, 0, 0, 0.37);
   color-scheme: dark;
 }
 
@@ -118,6 +118,40 @@ textarea {
 
 button {
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+[data-row-id] {
+  transition-duration: var(--dur-1);
+}
+
+[data-row-id][data-focused="true"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 10px;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+[data-row-id] .transition-opacity {
+  transition-duration: var(--dur-1);
+}
+
+[data-letter][data-current="true"] {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.avatar {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 9%, transparent);
+  font-variant-numeric: tabular-nums;
 }
 
 button.btn-danger {
@@ -177,7 +211,7 @@ mark.hl {
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.97);
+    transform: translateY(4px) scale(0.988);
   }
   to {
     opacity: 1;
@@ -246,16 +280,16 @@ mark.hl {
 }
 
 .anim-fade {
-  animation: fade-in 160ms var(--ease);
+  animation: fade-in var(--dur-1) var(--ease);
 }
 
 .anim-pop {
-  animation: pop-in 220ms var(--ease);
+  animation: pop-in var(--dur-2) var(--ease);
 }
 
 
 .anim-drawer {
-  animation: drawer-in 260ms var(--ease);
+  animation: drawer-in var(--dur-3) var(--ease);
 }
 
 [dir="rtl"] .anim-drawer {
@@ -263,7 +297,7 @@ mark.hl {
 }
 
 .anim-detail {
-  animation: detail-in 200ms var(--ease);
+  animation: detail-in var(--dur-1) var(--ease);
 }
 
 .toast[data-state="open"] {
@@ -411,7 +445,7 @@ mark.hl {
 }
 
 .anim-sheet[data-state="closed"] {
-  animation: sheet-down 200ms var(--ease-in) forwards;
+  animation: sheet-down var(--dur-2) var(--ease-in) forwards;
 }
 
 .anim-push {
@@ -419,7 +453,7 @@ mark.hl {
 }
 
 .anim-push[data-state="closed"] {
-  animation: push-out 200ms var(--ease-in) forwards;
+  animation: push-out var(--dur-2) var(--ease-in) forwards;
 }
 
 [dir="rtl"] .anim-push {
@@ -431,7 +465,7 @@ mark.hl {
 }
 
 .anim-drawer[data-state="closed"] {
-  animation: drawer-out 200ms var(--ease-in) forwards;
+  animation: drawer-out var(--dur-2) var(--ease-in) forwards;
 }
 
 [dir="rtl"] .anim-drawer[data-state="closed"] {
@@ -447,7 +481,7 @@ mark.hl {
 }
 
 .anim-bar[data-state="open"] {
-  animation: bar-in 220ms var(--ease-out);
+  animation: bar-in var(--dur-2) var(--ease-out);
 }
 
 .anim-bar[data-state="closed"] {
@@ -473,7 +507,7 @@ mark.hl {
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 220ms;
+  animation-duration: var(--dur-2);
 }
 
 html {
@@ -487,7 +521,9 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }

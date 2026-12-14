@@ -7,8 +7,11 @@ import type { SortKey } from "../../core/types";
 import { Checkbox, Select, Segmented } from "../../ui/primitives";
 import { BulkBar } from "./BulkBar";
 import { ListView, filterTitle } from "./ListPane";
-import { TableView } from "./TableView";
+import { lazy, Suspense } from "react";
+import { DelayedSpinner } from "../../ui/primitives";
 import { useLibraryList } from "./useLibraryList";
+
+const TableView = lazy(() => import("./TableView").then((m) => ({ default: m.TableView })));
 
 export function MiddlePane() {
   const t = useT();
@@ -36,14 +39,14 @@ export function MiddlePane() {
   ];
   return (
     <section className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper" aria-label={filterTitle(filter, groups, t)}>
-      <header className="flex items-center gap-3 border-b border-line px-4 py-2.5">
+      <header className="flex items-center gap-2 border-b border-line px-3 py-2.5 sm:gap-3 sm:px-4">
         {list.total > 0 ? <Checkbox checked={headerChecked} onClick={() => (headerChecked === true ? clearSelection() : selectAllMatching())} label={t("selectAll")} /> : null}
         <div className="min-w-0 flex-1">
           <h1 key={filterTitle(filter, groups, t)} className="serif anim-fade truncate text-2xl leading-tight">{filterTitle(filter, groups, t)}</h1>
-          <div className="text-xs text-muted">{t("nContacts", list.total).replace(/^\d[\d,.\s]*/, `${formatNumber(lang, list.total)} `)}</div>
-          {list.searching && list.matchTotal > list.total ? <div className="text-xs text-muted">{t("showingFirstOf", list.total, list.matchTotal)}</div> : null}
+          <div className="text-xs tabular-nums text-muted">{t("nContacts", list.total).replace(/^\d[\d,.\s]*/, `${formatNumber(lang, list.total)} `)}</div>
+          {list.searching && list.matchTotal > list.total ? <div className="text-xs tabular-nums text-muted">{t("showingFirstOf", list.total, list.matchTotal)}</div> : null}
         </div>
-        <Select value={sort} onValueChange={setSort} options={sortOptions} label={t("sort")} className="w-40" />
+        <Select value={sort} onValueChange={setSort} options={sortOptions} label={t("sort")} className="w-32 sm:w-40" />
         <Segmented
           label={`${t("listView")} / ${t("tableView")}`}
           value={view}
@@ -54,7 +57,11 @@ export function MiddlePane() {
           ]}
         />
       </header>
-      {view === "list" ? <ListView list={list} /> : <TableView list={list} />}
+      {view === "list" ? <ListView list={list} /> : (
+        <Suspense fallback={<div className="grid flex-1 place-items-center"><DelayedSpinner size={22} /></div>}>
+          <TableView list={list} />
+        </Suspense>
+      )}
       <BulkBar list={list} />
       <span className="sr-only" role="status" aria-live="polite">
         {t("nContacts", announced).replace(/^\d[\d,.\s]*/, `${formatNumber(lang, announced)} `)}
