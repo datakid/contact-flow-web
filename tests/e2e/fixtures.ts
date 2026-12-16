@@ -50,6 +50,7 @@ export async function loadSample(page: Page): Promise<void> {
   const compact = (await menu.count()) > 0;
   if (compact) await menu.click();
   await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
   await page.getByRole("button", { name: /sample/i }).click();
   await expect(page.getByText(/^Imported \d+|^تم استيراد/).first()).toBeVisible();
   await closeDialogs(page);
@@ -82,7 +83,7 @@ export async function importGenerated(page: Page, count: number, prefix = "Test 
 }
 
 export async function bulkCount(page: Page): Promise<number | null> {
-  const bar = page.getByText(/^[\d,.]+\s*selected$/);
-  if ((await bar.count()) === 0) return null;
-  return Number((await bar.first().innerText()).replace(/\D/g, ""));
+  const texts = await page.getByText(/^[\d,.]+\s*selected$/).evaluateAll((els) => els.map((el) => (el as HTMLElement).innerText));
+  const first = texts[0];
+  return first === undefined ? null : Number(first.replace(/\D/g, ""));
 }

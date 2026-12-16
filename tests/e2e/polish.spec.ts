@@ -33,7 +33,7 @@ test("the create dialog keeps a typed trailing comma and saves two aliases", asy
   await expect(aliases).toHaveValue("Bob,");
   await aliases.pressSequentially(" Al");
   await expect(aliases).toHaveValue("Bob, Al");
-  await dialog.getByRole("button", { name: "Save", exact: true }).first().click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).last().click();
   const detail = page.getByRole("complementary", { name: "Alias Tester" });
   await expect(detail.getByText("Bob", { exact: true })).toBeVisible();
   await expect(detail.getByText("Al", { exact: true })).toBeVisible();
@@ -53,9 +53,11 @@ test("deleting the focused contact moves focus to a neighbouring row", async ({ 
   await page.getByRole("row", { name: /Amelia Hart/ }).click();
   await expect(page.getByRole("complementary", { name: "Amelia Hart" })).toBeVisible();
   await page.keyboard.press("Delete");
-  await expect(page.getByRole("dialog")).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Delete/ })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Amelia Hart" })).toHaveCount(0);
   const detail = page.locator("aside[aria-label]");
   await expect(detail).toBeVisible();

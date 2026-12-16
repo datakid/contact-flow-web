@@ -52,11 +52,26 @@ test("pressing Enter while composing text does not run a command", async ({ page
 test("every static palette command runs without errors", async ({ page }) => {
   await openApp(page);
   await loadSample(page);
-  for (const label of ["New contact", "Import", "Export", "Batch edit", "Message queue", "History", "Find duplicates", "Keyboard shortcuts"]) {
+  const commands: Array<[string, string]> = [
+    ["New contact", "New contact"],
+    ["Import", "Import contacts"],
+    ["Export", "Export"],
+    ["Batch edit", "Batch edit"],
+    ["Message queue", "Messages"],
+    ["History", "History"],
+    ["Find duplicates", "Duplicates"],
+    ["Keyboard shortcuts", "Keyboard shortcuts"]
+  ];
+  for (const [label, title] of commands) {
     await page.keyboard.press("Control+k");
-    await page.keyboard.type(label);
+    const input = page.getByRole("combobox");
+    await expect(input).toBeFocused();
+    await input.fill(label);
+    await expect(page.getByRole("option", { selected: true })).toContainText(label, { ignoreCase: true });
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("dialog")).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }

@@ -112,7 +112,7 @@ test("arrow keys move the focused row", async ({ page }) => {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("row", { selected: true })).toContainText("Daniel Kim");
+  await expect(page.locator('[role="row"][data-focused="true"]')).toContainText("Daniel Kim");
   await page.keyboard.press("ArrowUp");
-  await expect(page.getByRole("row", { selected: true })).toContainText("Chloé Martin");
+  await expect(page.locator('[role="row"][data-focused="true"]')).toContainText("Chloé Martin");
 });
