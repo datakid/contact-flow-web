@@ -79,6 +79,13 @@ export function ConfirmDelete() {
   const count = open ? liveCount : lastCount.current;
   const [busy, setBusy] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
+  const canDelete = !busy && Boolean(target) && count !== null && count !== 0;
+
+  useEffect(() => {
+    if (!open || !canDelete) return;
+    const id = window.requestAnimationFrame(() => deleteRef.current?.focus());
+    return () => window.cancelAnimationFrame(id);
+  }, [open, canDelete]);
 
   return (
     <Modal
@@ -95,7 +102,7 @@ export function ConfirmDelete() {
           <Button
             ref={deleteRef}
             variant="danger"
-            disabled={busy || !target || count === null || count === 0}
+            disabled={!canDelete}
             onClick={() => {
               if (!target) return;
               setBusy(true);
